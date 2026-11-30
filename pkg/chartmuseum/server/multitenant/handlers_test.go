@@ -3,6 +3,7 @@ package multitenant
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/chartmuseum/storage"
 	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
 	cm_logger "helm.sh/chartmuseum/pkg/chartmuseum/logger"
@@ -131,6 +134,98 @@ func (suite *HandlerTestSuite) TestMissingTemplatesWelcomePage() {
 	suite.Equal(200, recorder.Result().StatusCode)
 	suite.Equal("text/html", recorder.Header().Get("Content-Type"))
 	suite.Equal(string(data), recorder.Body.String())
+}
+
+func TestWelcomePageHEAD(t *testing.T) {
+	const (
+		username = "reader"
+		password = "test-password"
+	)
+
+	tests := []struct {
+		name            string
+		giveTemplateDir string
+		requireAuth     bool
+		giveCredentials bool
+		wantStatus      int
+		wantBodyText    string
+		wantChallenge   string
+	}{
+		{
+			name:         "default page",
+			wantStatus:   http.StatusOK,
+			wantBodyText: "<h1>Welcome to ChartMuseum!</h1>",
+		},
+		{
+			name:            "custom page",
+			giveTemplateDir: "testdata/template",
+			wantStatus:      http.StatusOK,
+			wantBodyText:    "<h1>Welcome to ChartMuseum - Template!</h1>",
+		},
+		{
+			name:          "missing credentials",
+			requireAuth:   true,
+			wantStatus:    http.StatusUnauthorized,
+			wantBodyText:  "unauthorized",
+			wantChallenge: `Basic realm="ChartMuseum"`,
+		},
+		{
+			name:            "valid credentials",
+			requireAuth:     true,
+			giveCredentials: true,
+			wantStatus:      http.StatusOK,
+			wantBodyText:    "<h1>Welcome to ChartMuseum!</h1>",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			logger, err := cm_logger.NewLogger(cm_logger.LoggerOptions{})
+			require.NoError(t, err)
+
+			routerOptions := cm_router.RouterOptions{Logger: logger, MaxUploadSize: maxUploadSize}
+			if tt.requireAuth {
+				routerOptions.Username = username
+				routerOptions.Password = password
+			}
+			router := cm_router.NewRouter(routerOptions)
+			_, err = NewMultiTenantServer(MultiTenantServerOptions{
+				Logger:          logger,
+				Router:          router,
+				StorageBackend:  storage.NewLocalFilesystemBackend(t.TempDir()),
+				IndexLimit:      1,
+				WebTemplatePath: tt.giveTemplateDir,
+			})
+			require.NoError(t, err)
+
+			server := httptest.NewServer(router)
+			defer server.Close()
+
+			request := func(method string) (http.Header, string) {
+				req, err := http.NewRequestWithContext(t.Context(), method, server.URL+"/", nil)
+				require.NoError(t, err)
+				if tt.giveCredentials {
+					req.SetBasicAuth(username, password)
+				}
+				resp, err := server.Client().Do(req)
+				require.NoError(t, err)
+				defer func() { assert.NoError(t, resp.Body.Close()) }()
+
+				body, err := io.ReadAll(resp.Body)
+				require.NoError(t, err)
+				assert.Equal(t, tt.wantStatus, resp.StatusCode, method)
+				return resp.Header, string(body)
+			}
+
+			getHeaders, getBody := request(http.MethodGet)
+			headHeaders, headBody := request(http.MethodHead)
+			assert.Contains(t, getBody, tt.wantBodyText)
+			assert.Empty(t, headBody)
+			assert.Equal(t, getHeaders.Get("Content-Type"), headHeaders.Get("Content-Type"))
+			assert.Equal(t, tt.wantChallenge, getHeaders.Get("WWW-Authenticate"))
+			assert.Equal(t, tt.wantChallenge, headHeaders.Get("WWW-Authenticate"))
+		})
+	}
 }
 
 func (suite *HandlerTestSuite) TestGetAllChartsPagination() {

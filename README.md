@@ -43,6 +43,7 @@ Powered by some great Go technology:
 
 ### Server Info
 - `GET /` - HTML welcome page
+- `HEAD /` - check the welcome page without downloading it
 - `GET /info` - returns current ChartMuseum version
 - `GET /health` - returns 200 OK
 
