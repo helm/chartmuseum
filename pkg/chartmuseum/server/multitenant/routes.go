@@ -27,6 +27,7 @@ func (s *MultiTenantServer) Routes() []*cm_router.Route {
 
 	serverInfoRoutes := []*cm_router.Route{
 		{Method: "GET", Path: "/", Handler: s.getWelcomePageHandler, Action: cm_auth.PullAction},
+		{Method: "HEAD", Path: "/", Handler: s.getWelcomePageHandler, Action: cm_auth.PullAction},
 		{Method: "GET", Path: "/info", Handler: s.getInfoHandler, Action: ""},
 		{Method: "GET", Path: "/health", Handler: s.getHealthCheckHandler, Action: ""},
 	}
