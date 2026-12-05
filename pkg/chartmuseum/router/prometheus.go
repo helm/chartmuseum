@@ -218,8 +218,11 @@ func (p *Prometheus) runServer() {
 
 func (p *Prometheus) getMetrics() []byte {
 	response, err := http.Get(p.Ppg.MetricsURL)
-	if err != nil && p.logger != nil {
-		p.logger.Errorf("Error fetching metrics: %q", err)
+	if err != nil {
+		if p.logger != nil {
+			p.logger.Errorf("Error fetching metrics: %q", err)
+		}
+		return nil
 	}
 	defer response.Body.Close()
 	body, _ := io.ReadAll(response.Body)
@@ -237,22 +240,30 @@ func (p *Prometheus) getPushGatewayURL() string {
 
 func (p *Prometheus) sendMetricsToPushGateway(metrics []byte) {
 	req, err := http.NewRequest("POST", p.getPushGatewayURL(), bytes.NewBuffer(metrics))
-	if err != nil && p.logger != nil {
-		p.logger.Errorf("Error creating request to push gateway: %q", err)
+	if err != nil {
+		if p.logger != nil {
+			p.logger.Errorf("Error creating request to push gateway: %q", err)
+		}
+		return
 	}
 	client := &http.Client{}
-	if _, err = client.Do(req); err != nil {
+	resp, err := client.Do(req)
+	if err != nil {
 		if p.logger != nil {
 			p.logger.Errorf("Error sending to push gateway: %q", err)
 		}
+		return
 	}
+	resp.Body.Close()
 }
 
 func (p *Prometheus) startPushTicker() {
 	ticker := time.NewTicker(time.Second * p.Ppg.PushIntervalSeconds)
 	go func() {
 		for range ticker.C {
-			p.sendMetricsToPushGateway(p.getMetrics())
+			if metrics := p.getMetrics(); metrics != nil {
+				p.sendMetricsToPushGateway(metrics)
+			}
 		}
 	}()
 }
