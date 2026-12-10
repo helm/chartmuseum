@@ -120,6 +120,7 @@ func cliHandler(c *cli.Context) {
 		ArtifactHubRepoID:      conf.GetStringMapString("artifact-hub-repo-id"),
 		AlwaysRegenerateIndex:  conf.GetBool("always-regenerate-chart-index"),
 		JSONIndex:              conf.GetBool("json-index"),
+		SortBuildMetadata:      conf.GetBool("sort-build-metadata"),
 	}
 
 	server, err := newServer(options)

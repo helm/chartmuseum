@@ -55,6 +55,9 @@ type (
 		ChartURL   string `json:"d"`
 		IndexLock  sync.RWMutex
 		OutputJSON bool
+		// SortBuildMetadata gives versions that only differ in build
+		// metadata a stable order, instead of the Helm sort order
+		SortBuildMetadata bool
 	}
 )
 
@@ -64,7 +67,7 @@ func NewIndex(chartURL string, repo string, serverInfo *ServerInfo, outputJSON b
 		IndexFile:  &helm_repo.IndexFile{},
 		ServerInfo: serverInfo,
 	}
-	index := Index{indexFile, repo, []byte{}, chartURL, sync.RWMutex{}, outputJSON}
+	index := Index{indexFile, repo, []byte{}, chartURL, sync.RWMutex{}, outputJSON, false}
 	index.Entries = map[string]helm_repo.ChartVersions{}
 	index.APIVersion = helm_repo.APIVersionV1
 	index.Regenerate()
@@ -73,7 +76,11 @@ func NewIndex(chartURL string, repo string, serverInfo *ServerInfo, outputJSON b
 
 // Regenerate sorts entries in index file and sets current time for generated key
 func (index *Index) Regenerate() (err error) {
-	index.sortEntries()
+	if index.SortBuildMetadata {
+		index.sortEntries()
+	} else {
+		index.SortEntries()
+	}
 	index.Generated = time.Now().Round(time.Second)
 
 	var raw []byte
@@ -92,7 +99,7 @@ func (index *Index) Regenerate() (err error) {
 	return nil
 }
 
-// sortEntries orders the versions of every chart newest first, like the Helm
+// sortEntries orders (used when SortBuildMetadata is set) the versions of every chart newest first, like the Helm
 // implementation, but gives versions that only differ in their build metadata
 // a stable order. Semver ignores build metadata when comparing, so 1.2.3 and
 // 1.2.3+1.foo are equal for Helm and could end up in either order from one

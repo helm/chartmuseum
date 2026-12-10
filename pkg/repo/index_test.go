@@ -174,6 +174,7 @@ func (suite *IndexTestSuite) TestSortBuildMetadata() {
 	want := []string{"1.2.4", "1.2.3+2.foo", "1.2.3+1.foo", "1.2.3", "1.2.2+9"}
 	for shift := 0; shift < len(uploads); shift++ {
 		index := NewIndex("", "", &ServerInfo{}, false)
+		index.SortBuildMetadata = true
 		for i := range uploads {
 			index.AddEntry(uploads[(i+shift)%len(uploads)])
 		}
@@ -183,9 +184,26 @@ func (suite *IndexTestSuite) TestSortBuildMetadata() {
 
 	// without a creation time difference the build metadata decides
 	index := NewIndex("", "", &ServerInfo{}, false)
+	index.SortBuildMetadata = true
 	for _, v := range []string{"2.0.0+a", "2.0.0+c", "2.0.0", "2.0.0+b"} {
 		index.AddEntry(newChartVersion(v, now))
 	}
 	suite.NoError(index.Regenerate())
 	suite.Equal([]string{"2.0.0+c", "2.0.0+b", "2.0.0+a", "2.0.0"}, versions(index))
+}
+
+func (suite *IndexTestSuite) TestSortBuildMetadataOffKeepsHelmOrder() {
+	index := NewIndex("", "", &ServerInfo{}, false)
+	for _, v := range []string{"1.0.0", "1.2.0", "1.1.0", "bad"} {
+		index.AddEntry(&helm_repo.ChartVersion{
+			Metadata: &chart.Metadata{Name: "meta", Version: v},
+			URLs:     []string{fmt.Sprintf("charts/meta-%s.tgz", v)},
+		})
+	}
+	suite.NoError(index.Regenerate())
+	var got []string
+	for _, cv := range index.Entries["meta"] {
+		got = append(got, cv.Version)
+	}
+	suite.Equal([]string{"1.2.0", "1.1.0", "1.0.0", "bad"}, got)
 }
