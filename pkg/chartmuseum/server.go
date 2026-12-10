@@ -85,6 +85,7 @@ type (
 		// which means that the GetChart will increase its latency , be careful to enable this .
 		AlwaysRegenerateIndex bool
 		JSONIndex             bool
+		SortBuildMetadata     bool
 	}
 
 	// Server is a generic interface for web servers
@@ -153,6 +154,7 @@ func NewServer(options ServerOptions) (Server, error) {
 		EnforceSemver2:        options.EnforceSemver2,
 		AlwaysRegenerateIndex: options.AlwaysRegenerateIndex,
 		JSONIndex:             options.JSONIndex,
+		SortBuildMetadata:     options.SortBuildMetadata,
 	})
 
 	return server, err

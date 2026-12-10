@@ -158,6 +158,8 @@ func (server *MultiTenantServer) regenerateRepositoryIndexWorker(log cm_logger.L
 		ChartURL:   entry.RepoIndex.ChartURL,
 		IndexLock:  sync.RWMutex{},
 		OutputJSON: server.JSONIndex,
+
+		SortBuildMetadata: server.SortBuildMetadata,
 	}
 
 	for _, object := range diff.Removed {
@@ -443,13 +445,13 @@ func (server *MultiTenantServer) newRepositoryIndex(log cm_logger.LoggingFn, rep
 	}
 
 	if !server.UseStatefiles {
-		return cm_repo.NewIndex(chartURL, repo, serverInfo, server.JSONIndex)
+		return server.newIndex(chartURL, repo, serverInfo)
 	}
 
 	objectPath := pathutil.Join(repo, cm_repo.StatefileFilename)
 	object, err := server.StorageBackend.GetObject(objectPath)
 	if err != nil {
-		return cm_repo.NewIndex(chartURL, repo, serverInfo, server.JSONIndex)
+		return server.newIndex(chartURL, repo, serverInfo)
 	}
 
 	indexFile := &cm_repo.IndexFile{}
@@ -464,7 +466,7 @@ func (server *MultiTenantServer) newRepositoryIndex(log cm_logger.LoggingFn, rep
 			"repo", repo,
 			"error", err.Error(),
 		)
-		return cm_repo.NewIndex(chartURL, repo, serverInfo, server.JSONIndex)
+		return server.newIndex(chartURL, repo, serverInfo)
 	}
 
 	log(cm_logger.DebugLevel, "index-cache.yaml loaded",
@@ -478,6 +480,8 @@ func (server *MultiTenantServer) newRepositoryIndex(log cm_logger.LoggingFn, rep
 		ChartURL:   chartURL,
 		IndexLock:  sync.RWMutex{},
 		OutputJSON: server.JSONIndex,
+
+		SortBuildMetadata: server.SortBuildMetadata,
 	}
 	index.UpdateMetrics()
 	return index
@@ -661,4 +665,10 @@ func (m *memoryCacheStore) Load(key interface{}) (*cacheEntry, bool) {
 
 func (m *memoryCacheStore) Store(key, value interface{}) {
 	m.cache.Store(key, value)
+}
+
+func (server *MultiTenantServer) newIndex(chartURL string, repo string, serverInfo *cm_repo.ServerInfo) *cm_repo.Index {
+	index := cm_repo.NewIndex(chartURL, repo, serverInfo, server.JSONIndex)
+	index.SortBuildMetadata = server.SortBuildMetadata
+	return index
 }

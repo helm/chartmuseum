@@ -18,9 +18,11 @@ package repo
 
 import (
 	"encoding/json"
+	"sort"
 	"sync"
 	"time"
 
+	"github.com/Masterminds/semver/v3"
 	"sigs.k8s.io/yaml"
 
 	helm_repo "helm.sh/helm/v3/pkg/repo"
@@ -53,6 +55,9 @@ type (
 		ChartURL   string `json:"d"`
 		IndexLock  sync.RWMutex
 		OutputJSON bool
+		// SortBuildMetadata gives versions that only differ in build
+		// metadata a stable order, instead of the Helm sort order
+		SortBuildMetadata bool
 	}
 )
 
@@ -62,7 +67,7 @@ func NewIndex(chartURL string, repo string, serverInfo *ServerInfo, outputJSON b
 		IndexFile:  &helm_repo.IndexFile{},
 		ServerInfo: serverInfo,
 	}
-	index := Index{indexFile, repo, []byte{}, chartURL, sync.RWMutex{}, outputJSON}
+	index := Index{indexFile, repo, []byte{}, chartURL, sync.RWMutex{}, outputJSON, false}
 	index.Entries = map[string]helm_repo.ChartVersions{}
 	index.APIVersion = helm_repo.APIVersionV1
 	index.Regenerate()
@@ -71,7 +76,11 @@ func NewIndex(chartURL string, repo string, serverInfo *ServerInfo, outputJSON b
 
 // Regenerate sorts entries in index file and sets current time for generated key
 func (index *Index) Regenerate() (err error) {
-	index.SortEntries()
+	if index.SortBuildMetadata {
+		index.sortEntries()
+	} else {
+		index.SortEntries()
+	}
 	index.Generated = time.Now().Round(time.Second)
 
 	var raw []byte
@@ -88,6 +97,43 @@ func (index *Index) Regenerate() (err error) {
 	index.Raw = raw
 	index.UpdateMetrics()
 	return nil
+}
+
+// sortEntries orders (used when SortBuildMetadata is set) the versions of every chart newest first, like the Helm
+// implementation, but gives versions that only differ in their build metadata
+// a stable order. Semver ignores build metadata when comparing, so 1.2.3 and
+// 1.2.3+1.foo are equal for Helm and could end up in either order from one
+// regeneration to the next. Of such versions the most recently created one
+// comes first, and the build metadata decides when the timestamps match.
+func (index *Index) sortEntries() {
+	for _, versions := range index.Entries {
+		sort.Stable(sort.Reverse(chartVersionsByPrecedence(versions)))
+	}
+}
+
+type chartVersionsByPrecedence helm_repo.ChartVersions
+
+func (c chartVersionsByPrecedence) Len() int { return len(c) }
+
+func (c chartVersionsByPrecedence) Swap(i, j int) { c[i], c[j] = c[j], c[i] }
+
+func (c chartVersionsByPrecedence) Less(a, b int) bool {
+	// A version that fails to parse is pushed to the back.
+	i, err := semver.NewVersion(c[a].Version)
+	if err != nil {
+		return true
+	}
+	j, err := semver.NewVersion(c[b].Version)
+	if err != nil {
+		return false
+	}
+	if cmp := i.Compare(j); cmp != 0 {
+		return cmp < 0
+	}
+	if !c[a].Created.Equal(c[b].Created) {
+		return c[a].Created.Before(c[b].Created)
+	}
+	return i.Metadata() < j.Metadata()
 }
 
 // RemoveEntry removes a chart version from index

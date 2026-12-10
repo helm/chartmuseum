@@ -145,3 +145,65 @@ func (suite *IndexTestSuite) TestJSONIndex() {
 func TestIndexTestSuite(t *testing.T) {
 	suite.Run(t, new(IndexTestSuite))
 }
+
+func (suite *IndexTestSuite) TestSortBuildMetadata() {
+	now := time.Now()
+	newChartVersion := func(version string, created time.Time) *helm_repo.ChartVersion {
+		return &helm_repo.ChartVersion{
+			Metadata: &chart.Metadata{Name: "meta", Version: version},
+			URLs:     []string{fmt.Sprintf("charts/meta-%s.tgz", version)},
+			Created:  created,
+		}
+	}
+	versions := func(index *Index) []string {
+		var out []string
+		for _, cv := range index.Entries["meta"] {
+			out = append(out, cv.Version)
+		}
+		return out
+	}
+
+	// the same uploads in every order must give the same index
+	uploads := []*helm_repo.ChartVersion{
+		newChartVersion("1.2.3", now),
+		newChartVersion("1.2.3+1.foo", now.Add(time.Minute)),
+		newChartVersion("1.2.3+2.foo", now.Add(2*time.Minute)),
+		newChartVersion("1.2.4", now.Add(-time.Hour)),
+		newChartVersion("1.2.2+9", now.Add(time.Hour)),
+	}
+	want := []string{"1.2.4", "1.2.3+2.foo", "1.2.3+1.foo", "1.2.3", "1.2.2+9"}
+	for shift := 0; shift < len(uploads); shift++ {
+		index := NewIndex("", "", &ServerInfo{}, false)
+		index.SortBuildMetadata = true
+		for i := range uploads {
+			index.AddEntry(uploads[(i+shift)%len(uploads)])
+		}
+		suite.NoError(index.Regenerate())
+		suite.Equal(want, versions(index), "shift %d", shift)
+	}
+
+	// without a creation time difference the build metadata decides
+	index := NewIndex("", "", &ServerInfo{}, false)
+	index.SortBuildMetadata = true
+	for _, v := range []string{"2.0.0+a", "2.0.0+c", "2.0.0", "2.0.0+b"} {
+		index.AddEntry(newChartVersion(v, now))
+	}
+	suite.NoError(index.Regenerate())
+	suite.Equal([]string{"2.0.0+c", "2.0.0+b", "2.0.0+a", "2.0.0"}, versions(index))
+}
+
+func (suite *IndexTestSuite) TestSortBuildMetadataOffKeepsHelmOrder() {
+	index := NewIndex("", "", &ServerInfo{}, false)
+	for _, v := range []string{"1.0.0", "1.2.0", "1.1.0", "bad"} {
+		index.AddEntry(&helm_repo.ChartVersion{
+			Metadata: &chart.Metadata{Name: "meta", Version: v},
+			URLs:     []string{fmt.Sprintf("charts/meta-%s.tgz", v)},
+		})
+	}
+	suite.NoError(index.Regenerate())
+	var got []string
+	for _, cv := range index.Entries["meta"] {
+		got = append(got, cv.Version)
+	}
+	suite.Equal([]string{"1.2.0", "1.1.0", "1.0.0", "bad"}, got)
+}
