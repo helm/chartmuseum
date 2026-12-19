@@ -446,6 +446,7 @@ The contents of index.yaml will be printed to stdout and the program will exit. 
 - `--disable-api` - disable all routes prefixed with /api
 - `--disable-delete` - explicitly disable the delete chart route
 - `--disable-statefiles` - disable use of index-cache.yaml
+- `--sort-build-metadata` - order chart versions that only differ in build metadata (for example 1.2.3 and 1.2.3+1.foo) by creation time, newest first, so the index order stays stable. Off by default, which keeps the Helm sort order
 - `--allow-overwrite` - allow chart versions to be re-uploaded without ?force querystring
 - `--disable-force-overwrite` - do not allow chart versions to be re-uploaded, even with ?force querystring
 - `--chart-url=<url>` - absolute url for .tgzs in index.yaml

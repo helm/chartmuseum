@@ -74,6 +74,7 @@ type (
 		WebTemplatePath       string
 		AlwaysRegenerateIndex bool
 		JSONIndex             bool
+		SortBuildMetadata     bool
 	}
 
 	ObjectsPerChartLimit struct {
@@ -108,6 +109,7 @@ type (
 		EnforceSemver2        bool
 		AlwaysRegenerateIndex bool
 		JSONIndex             bool
+		SortBuildMetadata     bool
 	}
 
 	tenantInternals struct {
@@ -169,6 +171,7 @@ func NewMultiTenantServer(options MultiTenantServerOptions) (*MultiTenantServer,
 		ArtifactHubRepoID:      options.ArtifactHubRepoID,
 		AlwaysRegenerateIndex:  options.AlwaysRegenerateIndex,
 		JSONIndex:              options.JSONIndex,
+		SortBuildMetadata:      options.SortBuildMetadata,
 	}
 
 	if server.WebTemplatePath != "" {

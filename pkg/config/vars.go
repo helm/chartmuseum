@@ -147,6 +147,15 @@ var configVars = map[string]configVar{
 			EnvVar: "JSON_INDEX",
 		},
 	},
+	"sort-build-metadata": {
+		Type:    boolType,
+		Default: false,
+		CLIFlag: cli.BoolFlag{
+			Name:   "sort-build-metadata",
+			Usage:  "order chart versions that only differ in build metadata by creation time, newest first",
+			EnvVar: "SORT_BUILD_METADATA",
+		},
+	},
 	"allowoverwrite": {
 		Type:    boolType,
 		Default: false,
